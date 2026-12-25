@@ -1109,4 +1109,23 @@
     <string name="settings_cluster_song_worker_hint">透過 ADB 保持一個寫入程序常駐，不再每次更新都啟動新程序，並從車機自身的軟體讀取音樂來源 ID。音樂卡片不更新時可以試試；已經正常顯示就保持關閉。立即生效。</string>
     <string name="settings_ambient_short_beats">保留短拍</string>
     <string name="settings_ambient_short_beats_description">落在兩次燈光寫入之間的短拍也會顯示到燈上，燈光可能閃動得更頻繁。儲存後生效。</string>
+    <string name="settings_wireless_bt_mode">無線藍牙</string>
+    <string name="settings_wireless_bt_mode_android">Android</string>
+    <string name="settings_wireless_bt_mode_ksw_auto">車機自動 (GOCSDK / ZBT)</string>
+    <string name="settings_wireless_bt_mode_ksw_socket">車機 GOCSDK 通訊端 (ADB)</string>
+    <string name="settings_wireless_bt_mode_ksw_serial">車機 GOCSDK 序列埠 (ADB)</string>
+    <string name="settings_wireless_bt_mode_android_compat">Android 相容 (ADB)</string>
+    <string name="settings_wireless_bt_mode_wifi_only">僅 Wi-Fi（無藍牙）</string>
+    <string name="settings_wireless_bt_mode_description">選擇無線 CarPlay 的藍牙連線方式。對於藍牙獨立於 Android 運作的車機（如 G5_JT、NWD、KSW 或 Topway），請選擇車機 (GOCSDK / ZBT) 或僅 Wi-Fi 模式。下次連線時生效。</string>
+    <string name="settings_wireless_bt_path">車機藍牙路徑</string>
+    <string name="settings_wireless_bt_path_auto">自動</string>
+    <string name="settings_wireless_bt_path_hint">選填通訊端或序列埠裝置路徑（例如 /dev/zj_bt_serial、/dev/rf_serial、/dev/goc_serial 或 /dev/socket/goc_spp）。留空即自動偵測。</string>
+    <string name="settings_wireless_bt_probe">檢測車機藍牙</string>
+    <string name="settings_wireless_bt_apply_recommended">套用建議</string>
+    <string name="settings_wireless_bt_enable_android">啟用 Android 藍牙</string>
+    <string name="settings_wireless_bt_android_enabled">已啟用 Android 藍牙。</string>
+    <string name="settings_wireless_bt_enter_mac">輸入藍牙 MAC</string>
+    <string name="settings_wireless_bt_enter_mac_hint">輸入 iPhone 的藍牙位址（設定 → 一般 → 關於本機 → 藍牙），例如 AA:BB:CC:DD:EE:FF。</string>
+    <string name="settings_wireless_bt_invalid_mac">請輸入有效的 12 位十六進位藍牙 MAC 位址。</string>
+    <string name="settings_wireless_bt_wifi_only_no_phone_needed">僅 Wi-Fi 模式會略過藍牙。請先在 iPhone 連上車機熱點（或相同 Wi-Fi），再點選連線手機。</string>
 </resources>

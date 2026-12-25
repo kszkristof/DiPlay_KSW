@@ -1098,4 +1098,23 @@
     <string name="settings_cluster_song_worker_hint">يُبقي كاتبًا واحدًا يعمل عبر ADB بدلًا من تشغيل كاتب جديد لكل تحديث، ويأخذ معرّف مصدر الموسيقى من برنامج السيارة نفسه. جرّبه إذا لم تتحدّث بطاقة الموسيقى، واتركه متوقفًا إذا كانت تعمل. يُطبَّق فورًا.</string>
     <string name="settings_ambient_short_beats">الاحتفاظ بالإيقاعات القصيرة</string>
     <string name="settings_ambient_short_beats_description">الإيقاع الذي يقع بين تحديثين للإضاءة يصل إليها أيضًا. قد تنبض الإضاءة أكثر. تُطبق التغييرات بعد الحفظ.</string>
+    <string name="settings_wireless_bt_mode">البلوتوث اللاسلكي</string>
+    <string name="settings_wireless_bt_mode_android">Android</string>
+    <string name="settings_wireless_bt_mode_ksw_auto">بلوتوث الوحدة تلقائيًا (GOCSDK / ZBT)</string>
+    <string name="settings_wireless_bt_mode_ksw_socket">مقبس GOCSDK للوحدة (ADB)</string>
+    <string name="settings_wireless_bt_mode_ksw_serial">منفذ تسلسلي GOCSDK للوحدة (ADB)</string>
+    <string name="settings_wireless_bt_mode_android_compat">توافق Android (ADB)</string>
+    <string name="settings_wireless_bt_mode_wifi_only">Wi-Fi فقط (بدون بلوتوث)</string>
+    <string name="settings_wireless_bt_mode_description">اختر كيفية اتصال CarPlay اللاسلكي عبر Bluetooth. استخدم خيار الوحدة (GOCSDK / ZBT) أو Wi-Fi فقط في شاشات السيارات التي يعمل فيها Bluetooth خارج نظام Android (مثل G5_JT أو NWD أو KSW أو Topway). يُطبَّق عند الاتصال التالي.</string>
+    <string name="settings_wireless_bt_path">مسار BT للوحدة</string>
+    <string name="settings_wireless_bt_path_auto">تلقائي</string>
+    <string name="settings_wireless_bt_path_hint">مسار مقبس أو منفذ تسلسلي اختياري (مثل /dev/zj_bt_serial أو /dev/rf_serial أو /dev/goc_serial أو /dev/socket/goc_spp). اتركه فارغاً للاكتشاف التلقائي.</string>
+    <string name="settings_wireless_bt_probe">فحص Bluetooth للوحدة</string>
+    <string name="settings_wireless_bt_apply_recommended">استخدام الموصى به</string>
+    <string name="settings_wireless_bt_enable_android">تفعيل بلوتوث Android</string>
+    <string name="settings_wireless_bt_android_enabled">تم تفعيل بلوتوث Android.</string>
+    <string name="settings_wireless_bt_enter_mac">إدخال عنوان MAC للبلوتوث</string>
+    <string name="settings_wireless_bt_enter_mac_hint">أدخل عنوان البلوتوث لجهاز iPhone (الإعدادات ← عام ← حول ← بلوتوث)، مثل AA:BB:CC:DD:EE:FF.</string>
+    <string name="settings_wireless_bt_invalid_mac">أدخل عنوان MAC صالحاً من 12 رقماً ست عشرياً.</string>
+    <string name="settings_wireless_bt_wifi_only_no_phone_needed">يتخطى وضع Wi-Fi فقط البلوتوث. اتصل بنقطة اتصال السيارة (أو نفس شبكة Wi-Fi) من iPhone ثم اضغط اتصال الهاتف.</string>
 </resources>

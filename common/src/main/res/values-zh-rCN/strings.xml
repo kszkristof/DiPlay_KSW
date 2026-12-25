@@ -1109,4 +1109,23 @@
     <string name="settings_cluster_song_worker_hint">通过 ADB 保持一个写入进程常驻，不再每次更新都启动新进程，并从车机自身的软件读取音乐来源 ID。音乐卡片不更新时可以试试；已经正常显示就保持关闭。立即生效。</string>
     <string name="settings_ambient_short_beats">保留短拍</string>
     <string name="settings_ambient_short_beats_description">落在两次灯光写入之间的短拍也会显示到灯上，灯光可能闪动得更频繁。保存后生效。</string>
+    <string name="settings_wireless_bt_mode">无线蓝牙</string>
+    <string name="settings_wireless_bt_mode_android">Android</string>
+    <string name="settings_wireless_bt_mode_ksw_auto">车机自动 (GOCSDK / ZBT)</string>
+    <string name="settings_wireless_bt_mode_ksw_socket">车机 GOCSDK 套接字 (ADB)</string>
+    <string name="settings_wireless_bt_mode_ksw_serial">车机 GOCSDK 串口 (ADB)</string>
+    <string name="settings_wireless_bt_mode_android_compat">Android 兼容 (ADB)</string>
+    <string name="settings_wireless_bt_mode_wifi_only">仅 Wi-Fi（无蓝牙）</string>
+    <string name="settings_wireless_bt_mode_description">选择无线 CarPlay 的蓝牙连接方式。对于蓝牙独立于 Android 运行的车机（如 G5_JT、NWD、KSW 或 Topway），请选择车机 (GOCSDK / ZBT) 或仅 Wi-Fi 模式。下次连接时生效。</string>
+    <string name="settings_wireless_bt_path">车机蓝牙路径</string>
+    <string name="settings_wireless_bt_path_auto">自动</string>
+    <string name="settings_wireless_bt_path_hint">可选套接字或串口路径（例如 /dev/zj_bt_serial、/dev/rf_serial、/dev/goc_serial 或 /dev/socket/goc_spp）。留空则自动检测。</string>
+    <string name="settings_wireless_bt_probe">检测车机蓝牙</string>
+    <string name="settings_wireless_bt_apply_recommended">使用推荐</string>
+    <string name="settings_wireless_bt_enable_android">启用 Android 蓝牙</string>
+    <string name="settings_wireless_bt_android_enabled">已启用 Android 蓝牙。</string>
+    <string name="settings_wireless_bt_enter_mac">输入蓝牙 MAC</string>
+    <string name="settings_wireless_bt_enter_mac_hint">输入 iPhone 的蓝牙地址（设置 → 通用 → 关于本机 → 蓝牙），例如 AA:BB:CC:DD:EE:FF。</string>
+    <string name="settings_wireless_bt_invalid_mac">请输入有效的 12 位十六进制蓝牙 MAC 地址。</string>
+    <string name="settings_wireless_bt_wifi_only_no_phone_needed">仅 Wi-Fi 模式会跳过蓝牙。请先在 iPhone 上连接车机热点（或同一 Wi-Fi），然后点击连接手机。</string>
 </resources>

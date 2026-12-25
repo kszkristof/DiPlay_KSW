@@ -41,6 +41,7 @@ import com.shilapi.xcertplay.airplay.spoolVideoResource
 import com.shilapi.xcertplay.airplay.VideoPlaybackDelivery
 import com.shilapi.xcertplay.hud.BydBluetoothSuspend
 import com.shilapi.xcertplay.hud.CarMusicLinkDrop
+import com.shilapi.xcertplay.hud.HeadUnitBluetoothSessionPause
 import com.shilapi.xcertplay.hud.BydNavigationOutputs
 import com.shilapi.xcertplay.iap2.session.Iap2Session
 import com.shilapi.xcertplay.mfi.Iap2MfiAuthenticationClient
@@ -52,6 +53,7 @@ import com.shilapi.xcertplay.network.diagnosticSummary
 import com.shilapi.xcertplay.network.CarPlayVpnService
 import com.shilapi.xcertplay.network.LocalOnlyHotspotManager
 import com.shilapi.xcertplay.network.ManualHotspotManager
+import com.shilapi.xcertplay.network.ManualHotspotSecurityCompat
 import com.shilapi.xcertplay.network.ExistingWifiManager
 import com.shilapi.xcertplay.network.HotspotAddressPolicy
 import com.shilapi.xcertplay.network.HotspotAddressRecovery
@@ -69,11 +71,15 @@ import com.shilapi.xcertplay.network.WirelessStartupFailure
 import com.shilapi.xcertplay.network.WirelessStartupDiagnostics
 import com.shilapi.xcertplay.network.startSessionAddressSummary
 import com.shilapi.xcertplay.network.startSessionHostAddresses
+import com.shilapi.xcertplay.transport.AndroidCompatRfcomm
 import com.shilapi.xcertplay.transport.BlockingDuplexByteStream
 import com.shilapi.xcertplay.transport.BluetoothAdapterProof
 import com.shilapi.xcertplay.transport.BluetoothLinkCheck
 import com.shilapi.xcertplay.transport.BluetoothRadioCheck
 import com.shilapi.xcertplay.transport.BluetoothRfcommDuplexStream
+import com.shilapi.xcertplay.transport.KswBluetoothClient
+import com.shilapi.xcertplay.transport.KswBluetoothConfig
+import com.shilapi.xcertplay.transport.WirelessBluetoothMode
 import com.shilapi.xcertplay.transport.Ch341DeviceMatcher
 import com.shilapi.xcertplay.transport.Ch341I2cTransport
 import com.shilapi.xcertplay.transport.Ch341UsbHost
@@ -87,6 +93,7 @@ import com.shilapi.xcertplay.transport.Iap2WiredControlClient
 import com.shilapi.xcertplay.transport.Iap2WiredControlTerminal
 import com.shilapi.xcertplay.transport.Iap2WirelessCarPlayEndpoint
 import com.shilapi.xcertplay.transport.Iap2WirelessControlClient
+import com.shilapi.xcertplay.transport.Iap2WirelessSecurity
 import com.shilapi.xcertplay.transport.Iap2WirelessControlTerminal
 import com.shilapi.xcertplay.transport.Iap2WirelessIdentification
 import com.shilapi.xcertplay.transport.Iap2WirelessLinkRole
@@ -279,6 +286,8 @@ class CarPlayController(
     @Volatile private var requestedDashboardUrl: String? = airPlayConfig.cluster?.initialUrl
     /** The iPhone this controller opened the wireless iAP2 link to, for [CarMusicLinkDrop]. */
     @Volatile private var wirelessIphoneAddress: String? = null
+    @Volatile private var wirelessUsedHeadUnitBt: Boolean = false
+    @Volatile private var wirelessUsedZbt: Boolean = false
     private val clusterUiLock = Any()
     private var clusterUiStream: Pair<AirPlaySession, Int>? = null
     private var clusterUiShown = true
@@ -475,6 +484,19 @@ class CarPlayController(
                 enabled = btPrefs.getBoolean("car_music_link_drop", false),
                 carBluetoothAudio = airPlayConfig.disableAudioOutput, address = sessionIphone,
                 stillActive = { !closed && activeSession === session && !session.isClosed }) { debugLog(it) }
+            // Automatic gocsdk / libzbt Bluetooth pause so the stock head-unit music app does not
+            // send AVRCP Pause when CarPlay starts playback (skipped if car Bluetooth audio is on).
+            HeadUnitBluetoothSessionPause.onCarPlaySessionActive(
+                context = appContext,
+                owner = this@CarPlayController,
+                usedHeadUnitBt = wirelessUsedHeadUnitBt,
+                usedZbt = wirelessUsedZbt,
+                carBluetoothAudio = airPlayConfig.disableAudioOutput,
+                targetMac = sessionIphone,
+                customPath = config.kswBluetoothSerialPath,
+                log = ::debugLog,
+                stillActive = { !closed && activeSession === session && !session.isClosed },
+            )
             if (replacement) restoreDashboardContent(session)
             debugLog(
                 "AirPlay session active controller=${session.controllerId ?: "unknown"} " +
@@ -504,6 +526,9 @@ class CarPlayController(
                 BydBluetoothSuspend.resume(appContext, this@CarPlayController) { debugLog(it) }
                 // Marked as connection diagnostics: the restore lands after the session, and the report keeps those.
                 CarMusicLinkDrop.stop(appContext, this@CarPlayController) { connectionDiagnostic(it) }
+                HeadUnitBluetoothSessionPause.onCarPlaySessionEnded(appContext, this@CarPlayController) {
+                    connectionDiagnostic(it)
+                }
                 com.shilapi.xcertplay.glance.CarPlayGlance.setConnected(false)
                 videoListener?.onVideoSessionEnded()
                 synchronized(playbackStatus) {
@@ -918,6 +943,9 @@ class CarPlayController(
         closeSetupStep("setup keep-alive") { cancelSetupKeepAlive() }
         closeSetupStep("BYD Bluetooth") { BydBluetoothSuspend.resume(appContext, this) { debugLog(it) } }
         closeSetupStep("car music link") { CarMusicLinkDrop.stop(appContext, this) { connectionDiagnostic(it) } }
+        closeSetupStep("head-unit Bluetooth") {
+            HeadUnitBluetoothSessionPause.onCarPlaySessionEnded(appContext, this) { connectionDiagnostic(it) }
+        }
         closeSetupStep("startup timer") { startupTimer.shutdownNow() }
         closeSetupStep("manual hotspot") { (hotspot as? ManualHotspotManager)?.close() }
         val teardownStarted = System.nanoTime()
@@ -1522,6 +1550,27 @@ class CarPlayController(
     }
 
     private fun runWireless(generation: Int) {
+        val startSessionSentForRun = AtomicBoolean(false)
+        val airPlayTcpAcceptedForRun = AtomicBoolean(false)
+        val securityFallbackRecordedForRun = AtomicBoolean(false)
+        val manualSecurityRecord = AtomicReference<Triple<WirelessHotspotBackend, String, Pair<Iap2WirelessSecurity, Iap2WirelessSecurity>>?>(null)
+        val noteSecurityNoTcp: () -> Unit = {
+            if (startSessionSentForRun.get() && !airPlayTcpAcceptedForRun.get() &&
+                securityFallbackRecordedForRun.compareAndSet(false, true)
+            ) {
+                manualSecurityRecord.get()?.let { (backend, ssid, pair) ->
+                    val next = ManualHotspotSecurityCompat.noteStartSessionWithoutTcp(
+                        backend = backend,
+                        ssid = ssid,
+                        configured = pair.first,
+                        used = pair.second,
+                    )
+                    if (next != null) {
+                        debugLog("wireless manual hotspot security fallback next=$next after silent StartSession")
+                    }
+                }
+            }
+        }
         try {
             debugLog("wireless bring-up generation=$generation starting")
             closeWirelessStack(generation = generation)
@@ -1543,6 +1592,7 @@ class CarPlayController(
                 },
                 onTimeout = {
                     if (!closed && generation == wirelessGeneration.get()) {
+                        noteSecurityNoTcp()
                         chooseWirelessAddressFamily(generation)
                         fail(WirelessStartupException(WirelessStartupFailure.FIRST_TCP_TIMEOUT,
                             "No AirPlay TCP after CarPlay StartSession"), generation)
@@ -1555,23 +1605,52 @@ class CarPlayController(
             firstTcpWatchdog = watchdog
             val mfi = mfiSession?.client
                 ?: throw IOException("MFi coprocessor client is unavailable")
+            wirelessUsedHeadUnitBt = false
+            wirelessUsedZbt = false
+            var btMode = config.wirelessBluetoothMode
+            val autoZbt = if (btMode == WirelessBluetoothMode.ANDROID_SYSTEM) {
+                KswBluetoothClient.probeZlinkZbt(::debugLog)?.also {
+                    btMode = WirelessBluetoothMode.KSW_AUTO
+                    debugLog("wireless auto-detected head-unit ZBT bridge on port ${KswBluetoothConfig.ZLINK_ZBT_PORT}; using head-unit auto mode")
+                }
+            } else {
+                null
+            }
             // Settings → Connection → "Turn on Bluetooth automatically" (#918), off by default.
-            if (appContext.getSharedPreferences("xcertplay_airplay", Context.MODE_PRIVATE)
+            if (btMode == WirelessBluetoothMode.ANDROID_SYSTEM &&
+                appContext.getSharedPreferences("xcertplay_airplay", Context.MODE_PRIVATE)
                     .getBoolean("bluetooth_auto_on", false)) {
                 BydBluetoothSuspend.turnOnIfOff(appContext, log = { debugLog(it) }) { !isStaleWirelessRun(generation) }
                 if (isStaleWirelessRun(generation)) return
             }
             // Wireless CarPlay begins over Bluetooth: a radio that is off is found before the Wi-Fi is changed.
-            val initialAdapter = currentBluetoothAdapter()
-            if (initialAdapter != null && initialAdapter.state == BluetoothAdapter.STATE_TURNING_ON) {
-                awaitBluetoothEnabled(initialAdapter, timeoutMillis = 3_000L)
+            if (btMode == WirelessBluetoothMode.ANDROID_SYSTEM) {
+                val initialAdapter = currentBluetoothAdapter()
+                if (initialAdapter != null && initialAdapter.state == BluetoothAdapter.STATE_TURNING_ON) {
+                    awaitBluetoothEnabled(initialAdapter, timeoutMillis = 3_000L)
+                }
+                val activeAdapter = currentBluetoothAdapter()
+                BluetoothRadioCheck.blockerForState(
+                    adapterPresent = activeAdapter != null,
+                    state = activeAdapter?.state,
+                    pausedByDiPlay = BydBluetoothSuspend.isSuspendedByUs(appContext),
+                )?.let { throw BluetoothRadioCheck.failure(it) }
+            } else if (btMode == WirelessBluetoothMode.ANDROID_COMPAT_RFCOMM) {
+                val initialAdapter = currentBluetoothAdapter()
+                if (initialAdapter != null && !initialAdapter.isEnabled) {
+                    if (KswBluetoothClient.enableAndroidBluetooth(appContext, ::debugLog)) {
+                        awaitBluetoothEnabled(initialAdapter, timeoutMillis = 5_000L)
+                    }
+                }
+                val activeAdapter = currentBluetoothAdapter()
+                BluetoothRadioCheck.blockerForState(
+                    adapterPresent = activeAdapter != null,
+                    state = activeAdapter?.state,
+                    pausedByDiPlay = BydBluetoothSuspend.isSuspendedByUs(appContext),
+                )?.let { throw BluetoothRadioCheck.failure(it) }
+            } else {
+                debugLog("wireless Bluetooth mode=${btMode.persistedValue}; skipping pre-hotspot Android BT radio check")
             }
-            val activeAdapter = currentBluetoothAdapter()
-            BluetoothRadioCheck.blockerForState(
-                adapterPresent = activeAdapter != null,
-                state = activeAdapter?.state,
-                pausedByDiPlay = BydBluetoothSuspend.isSuspendedByUs(appContext),
-            )?.let { throw BluetoothRadioCheck.failure(it) }
             val hotspotInfo = startWirelessHotspot(generation)
             if (isStaleWirelessRun(generation)) {
                 return
@@ -1652,21 +1731,133 @@ class CarPlayController(
             )
             onStatus(CarPlayStatus.WaitingForPairedIphone)
 
-            val adapter = currentBluetoothAdapter()
-                ?: throw BluetoothRadioCheck.failure(BluetoothRadioCheck.NO_ADAPTER)
-            val bluetoothRecoveryComplete = BydBluetoothSuspend.resumeAndWait(appContext, adapter)
-            if (adapter.state == BluetoothAdapter.STATE_TURNING_ON) {
-                awaitBluetoothEnabled(adapter, timeoutMillis = 3_000L)
+            var androidDevice: BluetoothDevice? = null
+            var kswTargetMac: String? = null
+            var kswProbeResult: com.shilapi.xcertplay.transport.KswBluetoothProbeResult? = null
+            var androidCompatAvailable = false
+            var useAndroidCompatFallback = false
+            val hostBluetoothMac: String = when (btMode) {
+                WirelessBluetoothMode.WIFI_ONLY_NO_BLUETOOTH -> {
+                    val mac = currentBluetoothAdapter()?.let(::accessoryBluetoothMac) ?: airPlayConfig.btMac
+                    debugLog("wireless Wi-Fi-only mode: skipping Bluetooth pairing and RFCOMM; localBt=$mac")
+                    mac
+                }
+                WirelessBluetoothMode.KSW_AUTO,
+                WirelessBluetoothMode.KSW_GOCSDK_SOCKET,
+                WirelessBluetoothMode.KSW_GOCSDK_SERIAL -> {
+                    val probe = KswBluetoothClient.probe(
+                        appContext,
+                        customPath = config.kswBluetoothSerialPath,
+                        mayAsk = false,
+                        preProbedZbt = autoZbt,
+                        log = ::debugLog,
+                    )
+                    if (probe.zlinkZbtPortOpen && probe.zlinkZbtBusy && btMode != WirelessBluetoothMode.KSW_GOCSDK_SERIAL) {
+                        throw IOException(
+                            "ZLink is currently using the head-unit Bluetooth bridge (port ${KswBluetoothConfig.ZLINK_ZBT_PORT}). " +
+                                "Close or disable ZLink, then retry.",
+                        )
+                    }
+                    kswProbeResult = probe
+                    val target = KswBluetoothConfig.selectTargetDevice(
+                        probe.devices,
+                        config.wirelessBluetoothDeviceAddress,
+                    )
+                    if (target != null) {
+                        kswTargetMac = target.address
+                        wirelessIphoneAddress = target.address
+                        val mac = probe.localMac
+                            ?: currentBluetoothAdapter()?.let(::accessoryBluetoothMac)
+                            ?: airPlayConfig.btMac
+                        val bondedList = currentBluetoothAdapter()?.let { adapter ->
+                            runCatching { adapter.bondedDevices?.toList() }.getOrNull()
+                        }
+                        val androidBonded = bondedList?.size ?: -1
+                        val matchingBonded = bondedList?.firstOrNull {
+                            it.address.equals(target.address, ignoreCase = true)
+                        }
+                        val androidHasIphone = bondedList?.any {
+                            runCatching { it.name?.contains("iPhone", ignoreCase = true) == true }.getOrDefault(false)
+                        } == true
+                        val iap2Uuid = UUID.fromString(IAP2_IPHONE_UUID)
+                        val targetUuids = matchingBonded?.let {
+                            runCatching { it.uuids?.map { p -> p.uuid } }.getOrNull()
+                        }.orEmpty()
+                        androidCompatAvailable = (matchingBonded != null) || androidHasIphone || (androidBonded > 0)
+                        debugLog(
+                            "wireless KSW target mode=${btMode.persistedValue} " +
+                                "isIphone=${target.name?.contains("iPhone", ignoreCase = true) == true} " +
+                                "connected=${target.connected} source=${target.source} " +
+                                "devices=${probe.devices.size} zbt=${probe.zlinkZbtPortOpen} " +
+                                "zbtReady=${probe.zlinkZbtRfcommReady} androidBonded=$androidBonded " +
+                                "androidHasTarget=${matchingBonded != null} androidHasIphone=$androidHasIphone " +
+                                "androidUuids=${targetUuids.size} androidHasIap2=${iap2Uuid in targetUuids} localBt=$mac",
+                        )
+                        mac
+                    } else if (probe.zlinkZbtPortOpen && btMode != WirelessBluetoothMode.KSW_GOCSDK_SERIAL) {
+                        kswTargetMac = KswBluetoothConfig.ZLINK_ZBT_FALLBACK_TARGET
+                        val mac = probe.localMac
+                            ?: currentBluetoothAdapter()?.let(::accessoryBluetoothMac)
+                            ?: airPlayConfig.btMac
+                        debugLog(
+                            "wireless KSW ZLink6 ZBT mode=${btMode.persistedValue} " +
+                                "zbtReady=${probe.zlinkZbtRfcommReady} localBt=$mac",
+                        )
+                        mac
+                    } else if (btMode == WirelessBluetoothMode.KSW_AUTO) {
+                        val adapter = currentBluetoothAdapter()
+                        if (adapter != null && !adapter.isEnabled) {
+                            if (KswBluetoothClient.enableAndroidBluetooth(appContext, ::debugLog)) {
+                                awaitBluetoothEnabled(adapter, timeoutMillis = 5_000L)
+                            }
+                        }
+                        if (adapter != null && adapter.isEnabled) {
+                            val selected = selectWirelessBluetoothDevice(adapter)
+                            androidDevice = selected
+                            wirelessIphoneAddress = selected.address
+                            useAndroidCompatFallback = true
+                            val mac = accessoryBluetoothMac(adapter)
+                            debugLog(
+                                "wireless KSW auto fell back to Android Bluetooth " +
+                                    "address=${selected.address} localBt=$mac",
+                            )
+                            mac
+                        } else {
+                            throw ConnectionFailureException(
+                                ConnectionFailureCause.NO_PAIRED_IPHONE,
+                                "No paired iPhone found in head-unit Bluetooth. Pair with the car's Bluetooth or " +
+                                    "choose/enter your iPhone's Bluetooth MAC in DiPlay.",
+                            )
+                        }
+                    } else {
+                        throw ConnectionFailureException(
+                            ConnectionFailureCause.NO_PAIRED_IPHONE,
+                            "No paired iPhone found in head-unit Bluetooth. Pair with the car's Bluetooth or " +
+                                "choose/enter your iPhone's Bluetooth MAC in DiPlay.",
+                        )
+                    }
+                }
+                WirelessBluetoothMode.ANDROID_SYSTEM,
+                WirelessBluetoothMode.ANDROID_COMPAT_RFCOMM -> {
+                    val adapter = currentBluetoothAdapter()
+                        ?: throw BluetoothRadioCheck.failure(BluetoothRadioCheck.NO_ADAPTER)
+                    val bluetoothRecoveryComplete = BydBluetoothSuspend.resumeAndWait(appContext, adapter)
+                    if (adapter.state == BluetoothAdapter.STATE_TURNING_ON) {
+                        awaitBluetoothEnabled(adapter, timeoutMillis = 3_000L)
+                    }
+                    if (!adapter.isEnabled) throw IOException(BluetoothRadioCheck.RADIO_OFF)
+                    if (!bluetoothRecoveryComplete) throw IOException("Bluetooth recovery did not complete before the handshake")
+                    val device = selectWirelessBluetoothDevice(adapter)
+                    androidDevice = device
+                    wirelessIphoneAddress = device.address
+                    val mac = accessoryBluetoothMac(adapter)
+                    debugLog(
+                        "wireless selected Bluetooth target name=${device.name ?: "unknown"} " +
+                            "address=${device.address} localBt=$mac",
+                    )
+                    mac
+                }
             }
-            if (!adapter.isEnabled) throw IOException(BluetoothRadioCheck.RADIO_OFF)
-            if (!bluetoothRecoveryComplete) throw IOException("Bluetooth recovery did not complete before the handshake")
-            val device = selectWirelessBluetoothDevice(adapter)
-            wirelessIphoneAddress = device.address
-            val hostBluetoothMac = accessoryBluetoothMac(adapter)
-            debugLog(
-                "wireless selected Bluetooth target name=${device.name ?: "unknown"} " +
-                    "address=${device.address} localBt=$hostBluetoothMac",
-            )
             val wirelessAirPlayConfig = airPlayConfig.copy(
                 deviceId = deviceIdentifier,
                 btMac = hostBluetoothMac,
@@ -1687,7 +1878,12 @@ class CarPlayController(
                         identity = identity,
                         pairings = pairings,
                         mfi = mfi,
-                        listener = wirelessSessionListener(generation, watchdog),
+                        listener = wirelessSessionListener(generation, watchdog) {
+                            airPlayTcpAcceptedForRun.set(true)
+                            manualSecurityRecord.get()?.let { (backend, ssid, pair) ->
+                                ManualHotspotSecurityCompat.noteTcpAccepted(backend, ssid, pair.second)
+                            }
+                        },
                         listenerIdentity = watchdog.listener,
                         media = media,
                         additionalBindAddresses = hotspotInfo.hostAddresses.filter { it != hostAddress },
@@ -1754,54 +1950,297 @@ class CarPlayController(
                 return
             }
 
-            onStatus(CarPlayStatus.ConnectingBluetooth)
-            debugLog(
-                "wireless RFCOMM connecting address=${device.address} " +
-                    "uuid=$IAP2_IPHONE_UUID",
+            val wirelessIdentification = Iap2WirelessIdentification(hostBluetoothMac, hotspotInfo.ssid)
+            val bootstrapIdentification = config.identification.forWirelessLink(
+                Iap2WirelessLinkRole.BLUETOOTH_BOOTSTRAP,
+                wirelessIdentification,
             )
-            val socket = synchronized(wirelessResourceLock) {
-                if (isStaleWirelessRun(generation)) return
-                device.createRfcommSocketToServiceRecord(UUID.fromString(IAP2_IPHONE_UUID))
-                    .also { bluetoothSocket = it }
-            }
-            logBluetoothConnectionSnapshot(device, "before-connect")
-            val bluetoothStarted = System.nanoTime()
-            val bluetoothConnectMillis: Long
-            try {
-                connectBluetoothSocket(socket, device.address)
-                bluetoothConnectMillis = elapsedMillis(bluetoothStarted)
-                connectionDiagnostic("Bluetooth connect completed elapsedMs=$bluetoothConnectMillis " +
-                    "socketReportedConnected=${runCatching { socket.isConnected }.getOrNull() ?: "unknown"}")
-            } catch (error: Throwable) {
-                connectionDiagnostic(
-                    "Bluetooth connect failed elapsedMs=${elapsedMillis(bluetoothStarted)} " +
-                        "failureClass=${diagnosticFailureClass(error)}",
+            val runtimeIdentification = config.identification.forWirelessLink(
+                Iap2WirelessLinkRole.RUNTIME_TUNNEL,
+                wirelessIdentification,
+            )
+            val effectiveEndpointSecurity = ManualHotspotSecurityCompat.effectiveSecurity(
+                backend = hotspotInfo.backend,
+                ssid = hotspotInfo.ssid,
+                configured = hotspotInfo.security,
+            )
+            manualSecurityRecord.set(
+                Triple(
+                    hotspotInfo.backend,
+                    hotspotInfo.ssid,
+                    hotspotInfo.security to effectiveEndpointSecurity,
+                ),
+            )
+            if (effectiveEndpointSecurity != hotspotInfo.security) {
+                debugLog(
+                    "wireless manual hotspot security override configured=${hotspotInfo.security} " +
+                        "effective=$effectiveEndpointSecurity",
                 )
-                logBluetoothConnectionSnapshot(device, "after-failure")
-                throw error
             }
-            debugLog("wireless RFCOMM connected address=${device.address}")
-            logBluetoothConnectionSnapshot(device, "after-connect")
-            if (isStaleWirelessRun(generation)) {
+            // One family per attempt unless the driver opted in to all of them; then only addresses
+            // that have a listener are offered, the published one first (#1356).
+            val endpointHosts = startSessionHostAddresses(
+                publishedHost, servedAddresses, config.offerAllWirelessAddresses,
+            )
+            val endpoint = Iap2WirelessCarPlayEndpoint(
+                ssid = hotspotInfo.ssid,
+                passphrase = hotspotInfo.passphrase,
+                channel = hotspotInfo.channel,
+                security = effectiveEndpointSecurity,
+                ipAddresses = endpointHosts.map(::hostAddressText),
+                airPlayPort = listenerPort,
+                deviceIdentifier = deviceIdentifier,
+                publicKey = identity.publicKeyHex,
+                sourceVersion = airPlayConfig.sourceVersion,
+                accessPointBssid = hotspotInfo.accessPointBssid,
+            )
+            wirelessRuntimeIdentification = runtimeIdentification
+            wirelessAirPlayEndpoint = endpoint
+            debugLog(
+                "wireless endpoint " +
+                    "${startSessionAddressSummary(endpointHosts, config.offerAllWirelessAddresses)} " +
+                    "port=${endpoint.airPlayPort} channel=${endpoint.channel} security=${endpoint.security}",
+            )
+            media.setIapTunnelHandler(::startWirelessTunnelControl)
+
+            if (btMode == WirelessBluetoothMode.WIFI_ONLY_NO_BLUETOOTH) {
+                onStatus(CarPlayStatus.RunningWireless)
+                debugLog("wireless Wi-Fi-only listener active; waiting for iPhone on hotspot/LAN via Bonjour")
+                while (!isStaleWirelessRun(generation)) {
+                    try {
+                        Thread.sleep(250L)
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        break
+                    }
+                }
                 return
             }
-            val bluetoothAdapterKey = BluetoothAdapterProof.key(Build.BOARD, hostBluetoothMac)
-            val stream = synchronized(wirelessResourceLock) {
-                if (isStaleWirelessRun(generation)) return
-                try {
-                    BluetoothRfcommDuplexStream(socket, ::connectionDiagnostic) {
-                        recordBluetoothAdapterProof(bluetoothAdapterKey)
-                    }.also { bluetoothStream = it }
-                } finally {
-                    // The stream owns the connected socket and also closes it if stream getters
-                    // fail. Do not retain a second socket owner in bootstrap teardown.
-                    if (bluetoothSocket === socket) bluetoothSocket = null
+
+            onStatus(CarPlayStatus.ConnectingBluetooth)
+            val stream: BluetoothRfcommDuplexStream = if (kswTargetMac != null && !useAndroidCompatFallback) {
+                val targetMac = kswTargetMac
+                val availableStrategies = KswBluetoothConfig.availableStrategies(
+                    mode = btMode,
+                    probe = kswProbeResult,
+                    androidCompatAvailable = androidCompatAvailable,
+                )
+                val kswAttempt = KswBluetoothClient.claimAttemptIndex(btMode)
+                val kswStrategy = availableStrategies[kswAttempt % availableStrategies.size]
+                debugLog(
+                    "wireless KSW Bluetooth connecting mode=${btMode.persistedValue} " +
+                        "strategy=$kswStrategy attempt=$kswAttempt pool=$availableStrategies " +
+                        "address=$targetMac uuid=$IAP2_IPHONE_UUID",
+                )
+                if (kswStrategy == KswBluetoothConfig.STRATEGY_ANDROID_COMPAT) {
+                    val adapter = currentBluetoothAdapter()
+                    if (adapter != null && !adapter.isEnabled) {
+                        if (KswBluetoothClient.enableAndroidBluetooth(appContext, ::debugLog)) {
+                            awaitBluetoothEnabled(adapter, timeoutMillis = 5_000L)
+                        }
+                    }
+                    val bonded = adapter?.takeIf { it.isEnabled }
+                        ?.let { runCatching { it.bondedDevices?.toList() }.getOrNull() }.orEmpty()
+                    val compatDevice = bonded.firstOrNull { it.address.equals(targetMac, ignoreCase = true) }
+                        ?: adapter?.takeIf { it.isEnabled }
+                            ?.let { runCatching { selectWirelessBluetoothDevice(it) }.getOrNull() }
+                    if (compatDevice == null) {
+                        KswBluetoothClient.markAttemptSilentFailure(btMode, kswAttempt)
+                        throw IOException("Android Bluetooth has no paired device for compat fallback")
+                    }
+                    debugLog(
+                        "wireless KSW auto trying Android compat RFCOMM attempt=$kswAttempt " +
+                            "matchedTarget=${compatDevice.address.equals(targetMac, ignoreCase = true)} " +
+                            "bonded=${bonded.size}",
+                    )
+                    val compatSocket = try {
+                        AndroidCompatRfcomm.connectWithFallback(
+                            device = compatDevice,
+                            uuid = UUID.fromString(IAP2_IPHONE_UUID),
+                            connectSocket = { connectBluetoothSocket(it, compatDevice.address) },
+                            onSocketCreated = { created ->
+                                synchronized(wirelessResourceLock) {
+                                    if (isStaleWirelessRun(generation)) {
+                                        runCatching { created.close() }
+                                        throw IOException("Wireless startup cancelled")
+                                    }
+                                    bluetoothSocket = created
+                                }
+                            },
+                            log = ::debugLog,
+                        )
+                    } catch (error: Throwable) {
+                        KswBluetoothClient.markAttemptSilentFailure(btMode, kswAttempt)
+                        throw error
+                    }
+                    val compatFirstByte = AtomicBoolean(false)
+                    startupTimer.schedule(
+                        {
+                            if (!compatFirstByte.get() && !isStaleWirelessRun(generation)) {
+                                debugLog("wireless KSW auto Android compat RFCOMM had 0 bytes after 10s; rotating")
+                                KswBluetoothClient.markAttemptSilentFailure(btMode, kswAttempt)
+                                runCatching { compatSocket.close() }
+                            }
+                        },
+                        10_000L,
+                        TimeUnit.MILLISECONDS,
+                    )
+                    synchronized(wirelessResourceLock) {
+                        if (isStaleWirelessRun(generation)) {
+                            runCatching { compatSocket.close() }
+                            return
+                        }
+                        try {
+                            BluetoothRfcommDuplexStream(
+                                socket = compatSocket,
+                                onDiagnostic = { diag ->
+                                    connectionDiagnostic(diag)
+                                    if (diag.contains("beforeFirstByte=true") &&
+                                        (diag.contains("result=ENDED") || diag.contains("result=FAILED"))
+                                    ) {
+                                        KswBluetoothClient.markAttemptSilentFailure(btMode, kswAttempt)
+                                    }
+                                },
+                                onFirstByte = {
+                                    compatFirstByte.set(true)
+                                    KswBluetoothClient.markAttemptSucceeded(btMode, kswAttempt)
+                                },
+                            ).also { bluetoothStream = it }
+                        } finally {
+                            if (bluetoothSocket === compatSocket) bluetoothSocket = null
+                        }
+                    }
+                } else {
+                    val kswLinkResult = runCatching {
+                        KswBluetoothClient.openLink(
+                            context = appContext,
+                            mode = btMode,
+                            targetAddress = targetMac,
+                            localBluetoothMac = hostBluetoothMac,
+                            customPath = config.kswBluetoothSerialPath,
+                            attemptIndex = kswAttempt,
+                            strategyOverride = kswStrategy,
+                            log = ::debugLog,
+                        )
+                    }
+                    val kswLink = kswLinkResult.getOrNull()
+                    if (kswLink != null) {
+                        wirelessUsedHeadUnitBt = true
+                        wirelessUsedZbt = kswLink.strategy == KswBluetoothConfig.STRATEGY_ZLINK_ZBT
+                        if (isStaleWirelessRun(generation)) {
+                            runCatching { kswLink.close() }
+                            return
+                        }
+                        synchronized(wirelessResourceLock) {
+                            if (isStaleWirelessRun(generation)) {
+                                runCatching { kswLink.close() }
+                                return
+                            }
+                            BluetoothRfcommDuplexStream(
+                                socket = kswLink.socketAccess,
+                                onDiagnostic = { diag ->
+                                    connectionDiagnostic(diag)
+                                    if (diag.contains("beforeFirstByte=true") &&
+                                        (diag.contains("result=ENDED") || diag.contains("result=FAILED"))
+                                    ) {
+                                        KswBluetoothClient.markAttemptSilentFailure(btMode, kswAttempt)
+                                    }
+                                },
+                                onFirstByte = { KswBluetoothClient.markAttemptSucceeded(btMode, kswAttempt) },
+                            ).also { bluetoothStream = it }
+                        }
+                    } else {
+                        KswBluetoothClient.markAttemptSilentFailure(btMode, kswAttempt)
+                        throw (kswLinkResult.exceptionOrNull() ?: IOException("KSW Bluetooth connection failed"))
+                    }
                 }
-            }
-            if (BluetoothLinkCheck.looksUnreal(bluetoothConnectMillis, 0L)) {
-                InstantBluetoothLink(generation, device, stream, bluetoothConnectMillis, bluetoothAdapterKey).also {
-                    instantBluetoothLink = it
-                    watchForUnrealBluetooth(it)
+            } else {
+                val device = androidDevice
+                    ?: throw IOException("No wireless Bluetooth device selected")
+                if (btMode == WirelessBluetoothMode.ANDROID_COMPAT_RFCOMM || useAndroidCompatFallback) {
+                    debugLog(
+                        "wireless compat RFCOMM connecting address=${device.address} " +
+                            "uuid=$IAP2_IPHONE_UUID",
+                    )
+                    logBluetoothConnectionSnapshot(device, "before-connect")
+                    val compatSocket = AndroidCompatRfcomm.connectWithFallback(
+                        device = device,
+                        uuid = UUID.fromString(IAP2_IPHONE_UUID),
+                        connectSocket = { connectBluetoothSocket(it, device.address) },
+                        onSocketCreated = { created ->
+                            synchronized(wirelessResourceLock) {
+                                if (isStaleWirelessRun(generation)) {
+                                    runCatching { created.close() }
+                                    throw IOException("Wireless startup cancelled")
+                                }
+                                bluetoothSocket = created
+                            }
+                        },
+                        log = ::debugLog,
+                    )
+                    debugLog("wireless compat RFCOMM connected address=${device.address}")
+                    logBluetoothConnectionSnapshot(device, "after-connect")
+                    if (isStaleWirelessRun(generation)) return
+                    synchronized(wirelessResourceLock) {
+                        if (isStaleWirelessRun(generation)) return
+                        try {
+                            BluetoothRfcommDuplexStream(compatSocket, ::connectionDiagnostic)
+                                .also { bluetoothStream = it }
+                        } finally {
+                            if (bluetoothSocket === compatSocket) bluetoothSocket = null
+                        }
+                    }
+                } else {
+                    debugLog(
+                        "wireless RFCOMM connecting address=${device.address} " +
+                            "uuid=$IAP2_IPHONE_UUID",
+                    )
+                    val socket = synchronized(wirelessResourceLock) {
+                        if (isStaleWirelessRun(generation)) return
+                        device.createRfcommSocketToServiceRecord(UUID.fromString(IAP2_IPHONE_UUID))
+                            .also { bluetoothSocket = it }
+                    }
+                    logBluetoothConnectionSnapshot(device, "before-connect")
+                    val bluetoothStarted = System.nanoTime()
+                    val bluetoothConnectMillis: Long
+                    try {
+                        connectBluetoothSocket(socket, device.address)
+                        bluetoothConnectMillis = elapsedMillis(bluetoothStarted)
+                        connectionDiagnostic("Bluetooth connect completed elapsedMs=$bluetoothConnectMillis " +
+                            "socketReportedConnected=${runCatching { socket.isConnected }.getOrNull() ?: "unknown"}")
+                    } catch (error: Throwable) {
+                        connectionDiagnostic(
+                            "Bluetooth connect failed elapsedMs=${elapsedMillis(bluetoothStarted)} " +
+                                "failureClass=${diagnosticFailureClass(error)}",
+                        )
+                        logBluetoothConnectionSnapshot(device, "after-failure")
+                        throw error
+                    }
+                    debugLog("wireless RFCOMM connected address=${device.address}")
+                    logBluetoothConnectionSnapshot(device, "after-connect")
+                    if (isStaleWirelessRun(generation)) {
+                        return
+                    }
+                    val bluetoothAdapterKey = BluetoothAdapterProof.key(Build.BOARD, hostBluetoothMac)
+                    val rfcommStream = synchronized(wirelessResourceLock) {
+                        if (isStaleWirelessRun(generation)) return
+                        try {
+                            BluetoothRfcommDuplexStream(socket, ::connectionDiagnostic) {
+                                recordBluetoothAdapterProof(bluetoothAdapterKey)
+                            }.also { bluetoothStream = it }
+                        } finally {
+                            // The stream owns the connected socket and also closes it if stream getters
+                            // fail. Do not retain a second socket owner in bootstrap teardown.
+                            if (bluetoothSocket === socket) bluetoothSocket = null
+                        }
+                    }
+                    if (BluetoothLinkCheck.looksUnreal(bluetoothConnectMillis, 0L)) {
+                        InstantBluetoothLink(generation, device, rfcommStream, bluetoothConnectMillis, bluetoothAdapterKey).also {
+                            instantBluetoothLink = it
+                            watchForUnrealBluetooth(it)
+                        }
+                    }
+                    rfcommStream
                 }
             }
             val channel = Iap2Session.openWireless(
@@ -1821,40 +2260,6 @@ class CarPlayController(
             if (isStaleWirelessRun(generation)) {
                 return
             }
-            val wirelessIdentification = Iap2WirelessIdentification(hostBluetoothMac, hotspotInfo.ssid)
-            val bootstrapIdentification = config.identification.forWirelessLink(
-                Iap2WirelessLinkRole.BLUETOOTH_BOOTSTRAP,
-                wirelessIdentification,
-            )
-            val runtimeIdentification = config.identification.forWirelessLink(
-                Iap2WirelessLinkRole.RUNTIME_TUNNEL,
-                wirelessIdentification,
-            )
-            // One family per attempt unless the driver opted in to all of them; then only addresses
-            // that have a listener are offered, the published one first (#1356).
-            val endpointHosts = startSessionHostAddresses(
-                publishedHost, servedAddresses, config.offerAllWirelessAddresses,
-            )
-            val endpoint = Iap2WirelessCarPlayEndpoint(
-                ssid = hotspotInfo.ssid,
-                passphrase = hotspotInfo.passphrase,
-                channel = hotspotInfo.channel,
-                security = hotspotInfo.security,
-                ipAddresses = endpointHosts.map(::hostAddressText),
-                airPlayPort = listenerPort,
-                deviceIdentifier = deviceIdentifier,
-                publicKey = identity.publicKeyHex,
-                sourceVersion = airPlayConfig.sourceVersion,
-                accessPointBssid = hotspotInfo.accessPointBssid,
-            )
-            wirelessRuntimeIdentification = runtimeIdentification
-            wirelessAirPlayEndpoint = endpoint
-            debugLog(
-                "wireless endpoint " +
-                    "${startSessionAddressSummary(endpointHosts, config.offerAllWirelessAddresses)} " +
-                    "port=${endpoint.airPlayPort} channel=${endpoint.channel} security=${endpoint.security}",
-            )
-            media.setIapTunnelHandler(::startWirelessTunnelControl)
 
             onStatus(CarPlayStatus.RunningWireless)
             debugLog(
@@ -1872,6 +2277,7 @@ class CarPlayController(
                 keepAliveAfterDeadline = { keepBluetoothControlAlive(generation) },
                 beforeStartSession = { startedHotspot?.validateReady() },
                 onStartSessionSent = {
+                    startSessionSentForRun.set(true)
                     wirelessAirPlayHandshake.noteStartSession(generation)
                     watchdog.startSessionSent(it.sentAtNanos)
                 },
@@ -1956,6 +2362,7 @@ class CarPlayController(
             } else {
                 debugLog("wireless bring-up failed", error)
                 if (error is Error) throw error
+                noteSecurityNoTcp()
                 // A link that "connected" at once and failed without a byte may never have been
                 // real: say so instead of retrying into the same failure.
                 val unreal = instantBluetoothLink?.takeIf { it.generation == generation }
@@ -2038,6 +2445,13 @@ class CarPlayController(
     }
 
     private fun wirelessSessionListener(generation: Int, watchdog: FirstTcpWatchdog): AirPlaySessionListener =
+        wirelessSessionListener(generation, watchdog, onFirstTcpAccepted = {})
+
+    private fun wirelessSessionListener(
+        generation: Int,
+        watchdog: FirstTcpWatchdog,
+        onFirstTcpAccepted: () -> Unit,
+    ): AirPlaySessionListener =
         object : AirPlaySessionListener by sessionListener {
             private var reportedFrameSession: AirPlaySession? = null
             /** One attempt gives one verdict on its address family, however many connections the iPhone opens in it. */
@@ -2047,6 +2461,7 @@ class CarPlayController(
             override fun onTcpAccepted(event: AirPlayTcpAccepted) {
                 if (isStaleWirelessRun(generation)) return
                 if (watchdog.accepted(event)) {
+                    onFirstTcpAccepted()
                     wirelessAirPlayHandshake.noteTcpAccepted(generation)
                     wirelessDiagnostics?.connectionAccepted()
                 }

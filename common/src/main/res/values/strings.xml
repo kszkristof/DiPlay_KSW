@@ -1152,4 +1152,23 @@
     <string name="settings_cluster_song_worker_hint">Keeps one writer running over ADB instead of starting one for each update, and takes the music source ID from the car’s own software. Try it if the music card does not update; leave it off if it already works. Applies at once.</string>
     <string name="settings_ambient_short_beats">Keep short beats</string>
     <string name="settings_ambient_short_beats_description">A beat that falls between two lamp updates still reaches the lamps. The lamps may pulse more often. Changes apply after saving.</string>
+    <string name="settings_wireless_bt_mode">Wireless Bluetooth</string>
+    <string name="settings_wireless_bt_mode_android">Android</string>
+    <string name="settings_wireless_bt_mode_ksw_auto">Head-unit Auto (GOCSDK / ZBT)</string>
+    <string name="settings_wireless_bt_mode_ksw_socket">Head-unit GOCSDK socket (ADB)</string>
+    <string name="settings_wireless_bt_mode_ksw_serial">Head-unit GOCSDK serial (ADB)</string>
+    <string name="settings_wireless_bt_mode_android_compat">Android compat (ADB)</string>
+    <string name="settings_wireless_bt_mode_wifi_only">Wi-Fi only (no Bluetooth)</string>
+    <string name="settings_wireless_bt_mode_description">Choose how wireless CarPlay connects over Bluetooth. Use a Head-unit (GOCSDK / ZBT) or Wi-Fi-only option on aftermarket head units whose Bluetooth runs outside Android (such as G5_JT, NWD, KSW, or Topway). Applies at the next connection.</string>
+    <string name="settings_wireless_bt_path">Head-unit BT path</string>
+    <string name="settings_wireless_bt_path_auto">Auto</string>
+    <string name="settings_wireless_bt_path_hint">Optional socket or serial device path (for example /dev/zj_bt_serial, /dev/rf_serial, /dev/goc_serial, or /dev/socket/goc_spp). Leave empty for automatic detection.</string>
+    <string name="settings_wireless_bt_probe">Check head-unit Bluetooth</string>
+    <string name="settings_wireless_bt_apply_recommended">Use recommended</string>
+    <string name="settings_wireless_bt_enable_android">Enable Android BT</string>
+    <string name="settings_wireless_bt_android_enabled">Android Bluetooth enabled.</string>
+    <string name="settings_wireless_bt_enter_mac">Enter Bluetooth MAC</string>
+    <string name="settings_wireless_bt_enter_mac_hint">Enter your iPhone’s Bluetooth address (Settings → General → About → Bluetooth), e.g. AA:BB:CC:DD:EE:FF.</string>
+    <string name="settings_wireless_bt_invalid_mac">Enter a valid 12-hex Bluetooth MAC address.</string>
+    <string name="settings_wireless_bt_wifi_only_no_phone_needed">Wi-Fi-only mode skips Bluetooth. Join the car hotspot (or same Wi-Fi network) on your iPhone, then tap Connect phone.</string>
 </resources>

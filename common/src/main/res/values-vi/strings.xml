@@ -1152,4 +1152,23 @@
     <string name="settings_cluster_song_worker_hint">Giữ một tiến trình ghi chạy liên tục qua ADB thay vì khởi động tiến trình mới cho mỗi lần cập nhật, và lấy ID nguồn nhạc từ phần mềm của chính chiếc xe. Hãy thử nếu thẻ nhạc không cập nhật; để tắt nếu thẻ đã hoạt động. Áp dụng ngay.</string>
     <string name="settings_ambient_short_beats">Giữ nhịp ngắn</string>
     <string name="settings_ambient_short_beats_description">Một nhịp rơi vào giữa hai lần cập nhật đèn vẫn đến được đèn. Đèn có thể nháy theo nhịp nhiều hơn. Thay đổi áp dụng sau khi lưu.</string>
+    <string name="settings_wireless_bt_mode">Bluetooth không dây</string>
+    <string name="settings_wireless_bt_mode_android">Android</string>
+    <string name="settings_wireless_bt_mode_ksw_auto">Đầu xe Tự động (GOCSDK / ZBT)</string>
+    <string name="settings_wireless_bt_mode_ksw_socket">Socket GOCSDK đầu xe (ADB)</string>
+    <string name="settings_wireless_bt_mode_ksw_serial">Serial GOCSDK đầu xe (ADB)</string>
+    <string name="settings_wireless_bt_mode_android_compat">Android tương thích (ADB)</string>
+    <string name="settings_wireless_bt_mode_wifi_only">Chỉ Wi-Fi (không Bluetooth)</string>
+    <string name="settings_wireless_bt_mode_description">Chọn cách CarPlay không dây kết nối qua Bluetooth. Dùng tùy chọn Đầu xe (GOCSDK / ZBT) hoặc Chỉ Wi-Fi trên các màn hình có Bluetooth chạy ngoài Android (như G5_JT, NWD, KSW hoặc Topway). Áp dụng ở lần kết nối tiếp theo.</string>
+    <string name="settings_wireless_bt_path">Đường dẫn BT đầu xe</string>
+    <string name="settings_wireless_bt_path_auto">Tự động</string>
+    <string name="settings_wireless_bt_path_hint">Đường dẫn socket hoặc cổng nối tiếp tùy chọn (ví dụ /dev/zj_bt_serial, /dev/rf_serial, /dev/goc_serial hoặc /dev/socket/goc_spp). Để trống để tự động phát hiện.</string>
+    <string name="settings_wireless_bt_probe">Kiểm tra Bluetooth đầu xe</string>
+    <string name="settings_wireless_bt_apply_recommended">Dùng khuyến nghị</string>
+    <string name="settings_wireless_bt_enable_android">Bật Android BT</string>
+    <string name="settings_wireless_bt_android_enabled">Đã bật Bluetooth Android.</string>
+    <string name="settings_wireless_bt_enter_mac">Nhập MAC Bluetooth</string>
+    <string name="settings_wireless_bt_enter_mac_hint">Nhập địa chỉ Bluetooth của iPhone (Cài đặt → Cài đặt chung → Giới thiệu → Bluetooth), ví dụ AA:BB:CC:DD:EE:FF.</string>
+    <string name="settings_wireless_bt_invalid_mac">Hãy nhập địa chỉ MAC Bluetooth 12 ký tự hex hợp lệ.</string>
+    <string name="settings_wireless_bt_wifi_only_no_phone_needed">Chế độ Chỉ Wi-Fi bỏ qua Bluetooth. Kết nối iPhone với điểm phát Wi-Fi của xe (hoặc cùng mạng Wi-Fi), rồi nhấn Kết nối điện thoại.</string>
 </resources>

@@ -1151,4 +1151,23 @@
     <string name="settings_cluster_song_worker_hint">更新のたびに書き込みプロセスを起動する代わりに、ADB で 1 つのプロセスを動かし続け、音楽ソース ID を車両自身のソフトウェアから取得します。音楽カードが更新されない場合に試し、すでに動作している場合はオフのままにしてください。変更はすぐに反映されます。</string>
     <string name="settings_ambient_short_beats">短いビートを保持</string>
     <string name="settings_ambient_short_beats_description">ライトの 2 回の更新の間に入った短いビートもライトに反映されます。ライトの点滅が増えることがあります。保存後に反映されます。</string>
+    <string name="settings_wireless_bt_mode">無線BT方式</string>
+    <string name="settings_wireless_bt_mode_android">Android</string>
+    <string name="settings_wireless_bt_mode_ksw_auto">ヘッドユニット自動 (GOCSDK / ZBT)</string>
+    <string name="settings_wireless_bt_mode_ksw_socket">ヘッドユニット GOCSDK ソケット (ADB)</string>
+    <string name="settings_wireless_bt_mode_ksw_serial">ヘッドユニット GOCSDK シリアル (ADB)</string>
+    <string name="settings_wireless_bt_mode_android_compat">Android互換 (ADB)</string>
+    <string name="settings_wireless_bt_mode_wifi_only">Wi-Fiのみ (BTなし)</string>
+    <string name="settings_wireless_bt_mode_description">ワイヤレス CarPlay の Bluetooth 接続方法を選択します。Bluetooth が Android 以外で動作する社外ヘッドユニット（G5_JT、NWD、KSW、Topway など）では、ヘッドユニット（GOCSDK / ZBT）または Wi-Fi のみを使用してください。次回の接続時に適用されます。</string>
+    <string name="settings_wireless_bt_path">ヘッドユニット BT パス</string>
+    <string name="settings_wireless_bt_path_auto">自動</string>
+    <string name="settings_wireless_bt_path_hint">任意のソケットまたはシリアルパス（例: /dev/zj_bt_serial、/dev/rf_serial、/dev/goc_serial、/dev/socket/goc_spp）。空欄で自動検出します。</string>
+    <string name="settings_wireless_bt_probe">ヘッドユニット Bluetooth を確認</string>
+    <string name="settings_wireless_bt_apply_recommended">推奨を適用</string>
+    <string name="settings_wireless_bt_enable_android">Android BTを有効化</string>
+    <string name="settings_wireless_bt_android_enabled">AndroidのBluetoothを有効にしました。</string>
+    <string name="settings_wireless_bt_enter_mac">Bluetooth MACを入力</string>
+    <string name="settings_wireless_bt_enter_mac_hint">iPhoneのBluetoothアドレス（設定 → 一般 → 情報 → Bluetooth）を入力してください（例: AA:BB:CC:DD:EE:FF）。</string>
+    <string name="settings_wireless_bt_invalid_mac">有効な12桁の16進MACアドレスを入力してください。</string>
+    <string name="settings_wireless_bt_wifi_only_no_phone_needed">Wi-FiのみモードはBluetoothを使いません。iPhoneを車のホットスポット（または同じWi-Fi）に接続してから接続をタップしてください。</string>
 </resources>

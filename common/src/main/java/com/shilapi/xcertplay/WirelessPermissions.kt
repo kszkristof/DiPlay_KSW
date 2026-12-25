@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.annotation.StringRes
 import com.shilapi.xcertplay.host.R
 import com.shilapi.xcertplay.orchestration.WirelessHotspotMode
+import com.shilapi.xcertplay.transport.WirelessBluetoothMode
 
 /**
  * Runtime permissions a wireless CarPlay start needs per Android release. Android 17 requires
@@ -13,7 +14,11 @@ import com.shilapi.xcertplay.orchestration.WirelessHotspotMode
  * permission exemption for IPv6.
  */
 internal object WirelessPermissions {
-    fun required(hotspotMode: WirelessHotspotMode, sdkInt: Int): List<String> = when {
+    fun required(
+        hotspotMode: WirelessHotspotMode,
+        sdkInt: Int,
+        bluetoothMode: WirelessBluetoothMode = WirelessBluetoothMode.ANDROID_SYSTEM,
+    ): List<String> = when {
         hotspotMode == WirelessHotspotMode.EXISTING_WIFI ->
             if (sdkInt >= Build.VERSION_CODES.S) listOf(Manifest.permission.BLUETOOTH_CONNECT) else emptyList()
         sdkInt >= Build.VERSION_CODES.TIRAMISU -> listOf(
@@ -29,6 +34,12 @@ internal object WirelessPermissions {
             Manifest.permission.ACCESS_COARSE_LOCATION,
             Manifest.permission.ACCESS_FINE_LOCATION,
         )
+    }.let { permissions ->
+        if (bluetoothMode.usesAndroidBluetoothPermissions) {
+            permissions
+        } else {
+            permissions.filterNot { it == Manifest.permission.BLUETOOTH_CONNECT }
+        }
     }.let { permissions ->
         if (sdkInt >= Build.VERSION_CODES.CINNAMON_BUN) {
             permissions + Manifest.permission.ACCESS_LOCAL_NETWORK

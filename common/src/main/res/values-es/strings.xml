@@ -1053,4 +1053,23 @@
     <string name="settings_cluster_song_worker_hint">Mantiene un solo escritor activo por ADB en lugar de iniciar uno en cada actualización, y toma el ID de la fuente de música del propio software del coche. Pruébalo si la tarjeta de música no se actualiza; déjalo desactivado si ya funciona. Se aplica al instante.</string>
     <string name="settings_ambient_short_beats">Conservar los pulsos cortos</string>
     <string name="settings_ambient_short_beats_description">Un pulso que cae entre dos actualizaciones de las luces también llega a ellas. Las luces pueden latir más a menudo. Los cambios se aplican al guardar.</string>
+    <string name="settings_wireless_bt_mode">Bluetooth inalámbrico</string>
+    <string name="settings_wireless_bt_mode_android">Android</string>
+    <string name="settings_wireless_bt_mode_ksw_auto">Unidad Auto (GOCSDK / ZBT)</string>
+    <string name="settings_wireless_bt_mode_ksw_socket">Socket GOCSDK de la unidad (ADB)</string>
+    <string name="settings_wireless_bt_mode_ksw_serial">Serial GOCSDK de la unidad (ADB)</string>
+    <string name="settings_wireless_bt_mode_android_compat">Android compat (ADB)</string>
+    <string name="settings_wireless_bt_mode_wifi_only">Solo Wi-Fi (sin Bluetooth)</string>
+    <string name="settings_wireless_bt_mode_description">Elige cómo se conecta CarPlay inalámbrico por Bluetooth. Usa una opción de unidad (GOCSDK / ZBT) o solo Wi-Fi en radios cuyo Bluetooth funciona fuera de Android (como G5_JT, NWD, KSW o Topway). Se aplica en la próxima conexión.</string>
+    <string name="settings_wireless_bt_path">Ruta BT de la unidad</string>
+    <string name="settings_wireless_bt_path_auto">Auto</string>
+    <string name="settings_wireless_bt_path_hint">Ruta opcional de socket o puerto serie (p. ej. /dev/zj_bt_serial, /dev/rf_serial, /dev/goc_serial o /dev/socket/goc_spp). Déjalo vacío para detección automática.</string>
+    <string name="settings_wireless_bt_probe">Comprobar Bluetooth de la unidad</string>
+    <string name="settings_wireless_bt_apply_recommended">Usar recomendado</string>
+    <string name="settings_wireless_bt_enable_android">Activar BT Android</string>
+    <string name="settings_wireless_bt_android_enabled">Bluetooth de Android activado.</string>
+    <string name="settings_wireless_bt_enter_mac">Introducir MAC Bluetooth</string>
+    <string name="settings_wireless_bt_enter_mac_hint">Introduce la dirección Bluetooth del iPhone (Ajustes → General → Información → Bluetooth), p. ej. AA:BB:CC:DD:EE:FF.</string>
+    <string name="settings_wireless_bt_invalid_mac">Introduce una dirección MAC Bluetooth válida de 12 dígitos hexadecimales.</string>
+    <string name="settings_wireless_bt_wifi_only_no_phone_needed">El modo solo Wi-Fi omite el Bluetooth. Conecta tu iPhone al punto de acceso del coche (o a la misma red Wi-Fi) y toca Conectar teléfono.</string>
 </resources>

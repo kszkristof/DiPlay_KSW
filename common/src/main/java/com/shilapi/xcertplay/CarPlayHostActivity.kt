@@ -230,6 +230,8 @@ open class CarPlayHostActivity : ComponentActivity() {
         hostName = "diplay-" + DiPlayBootstrap.deviceId(airPlayIdentity).replace(":", "").lowercase(),
         hostMac = DiPlayBootstrap.deviceId(airPlayIdentity).split(":").map { it.toInt(16).toByte() }.toByteArray(),
         wirelessBluetoothDeviceAddress = DiPlayPreferences.phoneAddress(this),
+        wirelessBluetoothMode = AirPlayPersistence.loadWirelessBluetoothMode(this),
+        kswBluetoothSerialPath = AirPlayPersistence.loadKswBluetoothSerialPath(this).trim().takeIf { it.isNotEmpty() },
         transport = if (wirelessEnabled) CarPlayTransport.WIRELESS else CarPlayTransport.WIRED,
         wirelessHotspotMode = wirelessHotspotMode,
         wifiP2pPreferredChannel = AirPlayPersistence.loadWifiP2pPreferredChannel(this),
@@ -1292,7 +1294,11 @@ open class CarPlayHostActivity : ComponentActivity() {
     }
 
     private fun requiredWirelessPermissions(): List<String> =
-        WirelessPermissions.required(wirelessHotspotMode, Build.VERSION.SDK_INT)
+        WirelessPermissions.required(
+            wirelessHotspotMode,
+            Build.VERSION.SDK_INT,
+            AirPlayPersistence.loadWirelessBluetoothMode(this),
+        )
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

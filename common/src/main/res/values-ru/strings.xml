@@ -1053,4 +1053,23 @@
     <string name="settings_cluster_song_worker_hint">Держит один процесс записи через ADB вместо запуска нового при каждом обновлении и берёт ID источника музыки из собственного ПО автомобиля. Попробуйте, если музыкальная карточка не обновляется; оставьте выключенным, если она уже работает. Применяется сразу.</string>
     <string name="settings_ambient_short_beats">Сохранять короткие удары</string>
     <string name="settings_ambient_short_beats_description">Короткий удар, попавший между двумя обновлениями подсветки, всё равно до неё доходит. Подсветка может пульсировать чаще. Изменения применяются после сохранения.</string>
+    <string name="settings_wireless_bt_mode">Беспроводной Bluetooth</string>
+    <string name="settings_wireless_bt_mode_android">Android</string>
+    <string name="settings_wireless_bt_mode_ksw_auto">ГУ Авто (GOCSDK / ZBT)</string>
+    <string name="settings_wireless_bt_mode_ksw_socket">Сокет GOCSDK ГУ (ADB)</string>
+    <string name="settings_wireless_bt_mode_ksw_serial">Serial GOCSDK ГУ (ADB)</string>
+    <string name="settings_wireless_bt_mode_android_compat">Android совм. (ADB)</string>
+    <string name="settings_wireless_bt_mode_wifi_only">Только Wi-Fi (без Bluetooth)</string>
+    <string name="settings_wireless_bt_mode_description">Выберите способ подключения беспроводного CarPlay по Bluetooth. Используйте режим ГУ (GOCSDK / ZBT) или «Только Wi-Fi» на головных устройствах, где Bluetooth работает вне Android (например, G5_JT, NWD, KSW или Topway). Применится при следующем подключении.</string>
+    <string name="settings_wireless_bt_path">Путь BT ГУ</string>
+    <string name="settings_wireless_bt_path_auto">Авто</string>
+    <string name="settings_wireless_bt_path_hint">Необязательный путь к сокету или порту (например, /dev/zj_bt_serial, /dev/rf_serial, /dev/goc_serial или /dev/socket/goc_spp). Оставьте пустым для автоопределения.</string>
+    <string name="settings_wireless_bt_probe">Проверить Bluetooth ГУ</string>
+    <string name="settings_wireless_bt_apply_recommended">Применить рекомендуемый</string>
+    <string name="settings_wireless_bt_enable_android">Включить Android BT</string>
+    <string name="settings_wireless_bt_android_enabled">Bluetooth Android включён.</string>
+    <string name="settings_wireless_bt_enter_mac">Ввести Bluetooth MAC</string>
+    <string name="settings_wireless_bt_enter_mac_hint">Введите Bluetooth-адрес iPhone (Настройки → Основные → Об этом устройстве → Bluetooth), напр. AA:BB:CC:DD:EE:FF.</string>
+    <string name="settings_wireless_bt_invalid_mac">Введите корректный 12-значный hex MAC-адрес Bluetooth.</string>
+    <string name="settings_wireless_bt_wifi_only_no_phone_needed">Режим «Только Wi-Fi» пропускает Bluetooth. Подключите iPhone к точке доступа авто (или к той же сети Wi-Fi) и нажмите «Подключить».</string>
 </resources>

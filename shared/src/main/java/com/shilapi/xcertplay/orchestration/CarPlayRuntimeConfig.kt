@@ -2,6 +2,7 @@ package com.shilapi.xcertplay.orchestration
 
 import com.shilapi.xcertplay.transport.Iap2IdentificationConfig
 import com.shilapi.xcertplay.transport.UsbDeviceId
+import com.shilapi.xcertplay.transport.WirelessBluetoothMode
 import com.shilapi.xcertplay.network.WifiP2pChannels
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -72,6 +73,9 @@ class CarPlayRuntimeConfig(
      * addresses is not confirmed on a car, and the IPv4/IPv6 flip relies on it seeing one family.
      */
     val offerAllWirelessAddresses: Boolean = false,
+    val wirelessBluetoothMode: WirelessBluetoothMode = WirelessBluetoothMode.ANDROID_SYSTEM,
+    /** Optional custom serial or Unix socket path override for KSW `gocsdk` (e.g. `/dev/zj_bt_serial`). */
+    val kswBluetoothSerialPath: String? = null,
     val locationReportingEnabled: Boolean = false,
     val wifiP2pPreferredChannel: Int = WifiP2pChannels.AUTO,
     val existingWifiSsid: String = "",

@@ -20,6 +20,7 @@ import com.shilapi.xcertplay.orchestration.MfiTarget
 import com.shilapi.xcertplay.orchestration.WirelessHotspotMode
 import com.shilapi.xcertplay.network.WifiP2pChannels
 import com.shilapi.xcertplay.transport.LockdownPairRecord
+import com.shilapi.xcertplay.transport.WirelessBluetoothMode
 import java.io.File
 import java.security.MessageDigest
 
@@ -56,6 +57,8 @@ object AirPlayPersistence {
     private const val KEY_NAVIGATION_STREAM_TYPE = "navigation_stream_type"
     private const val KEY_WIRELESS_ENABLED = "wireless_enabled"
     private const val KEY_WIRELESS_HOTSPOT_MODE = "wireless_hotspot_mode"
+    private const val KEY_WIRELESS_BLUETOOTH_MODE = "wireless_bluetooth_mode"
+    private const val KEY_KSW_BLUETOOTH_SERIAL_PATH = "ksw_bluetooth_serial_path"
     private const val KEY_WIFI_P2P_PREFERRED_CHANNEL = "wifi_p2p_preferred_channel"
     /** Read by CarPlayController in the shared module under the same name. */
     const val KEY_WIFI_DIRECT_SCAN_PAUSE = "wifi_direct_scan_pause"
@@ -597,6 +600,29 @@ object AirPlayPersistence {
     fun saveManualHotspotInterface(context: Context, interfaceName: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_MANUAL_HOTSPOT_INTERFACE, interfaceName.trim())
+            .apply()
+    }
+
+    fun loadWirelessBluetoothMode(context: Context): WirelessBluetoothMode =
+        WirelessBluetoothMode.fromPersisted(
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_WIRELESS_BLUETOOTH_MODE, null),
+        )
+
+    fun saveWirelessBluetoothMode(context: Context, mode: WirelessBluetoothMode) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_WIRELESS_BLUETOOTH_MODE, mode.persistedValue)
+            .apply()
+    }
+
+    fun loadKswBluetoothSerialPath(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_KSW_BLUETOOTH_SERIAL_PATH, null)
+            .orEmpty()
+
+    fun saveKswBluetoothSerialPath(context: Context, path: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_KSW_BLUETOOTH_SERIAL_PATH, path.trim())
             .apply()
     }
 

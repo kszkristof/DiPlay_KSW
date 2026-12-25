@@ -185,6 +185,44 @@ class LocalAdb(
             }
         }
         @Synchronized
+        fun readUntilPrefix(prefix: String, timeoutMillis: Int = 15_000): String? {
+            if (closed) return null
+            val boundedMillis = timeoutMillis.coerceIn(1, MAX_COMMAND_TIMEOUT_MS)
+            return try {
+                val deadline = System.nanoTime() + boundedMillis * 1_000_000L
+                val buffer = StringBuilder()
+                while (!closed) {
+                    val remaining = (deadline - System.nanoTime()) / 1_000_000L
+                    if (remaining <= 0) return null
+                    setTimeout(remaining.toInt().coerceAtLeast(1))
+                    val packet = readPacket()
+                    if (packet.arg0 != remote || packet.arg1 != local) continue
+                    when (packet.command) {
+                        AdbPacket.WRTE -> {
+                            sendPacket(AdbPacket(AdbPacket.OKAY, local, remote, ByteArray(0)))
+                            buffer.append(String(packet.payload, Charsets.UTF_8))
+                            var nl = buffer.indexOf('\n')
+                            while (nl >= 0) {
+                                val line = buffer.substring(0, nl).trimEnd('\r').trim()
+                                buffer.delete(0, nl + 1)
+                                if (line.startsWith(prefix)) return line
+                                nl = buffer.indexOf('\n')
+                            }
+                            if (buffer.length > 16_384) buffer.delete(0, buffer.length - 4_096)
+                        }
+                        AdbPacket.CLSE -> {
+                            val tail = buffer.toString().trim()
+                            return tail.takeIf { it.startsWith(prefix) }
+                        }
+                    }
+                }
+                null
+            } catch (_: IOException) {
+                null
+            }
+        }
+
+        @Synchronized
         override fun close() {
             if (closed) return
             closed = true

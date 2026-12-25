@@ -100,6 +100,11 @@ import com.shilapi.xcertplay.settings.SettingsWidgets
 import com.shilapi.xcertplay.setup.DiLinkGeneration
 import com.shilapi.xcertplay.setup.SetupGuide
 import com.shilapi.xcertplay.transport.EvChargingConnectors
+import com.shilapi.xcertplay.transport.KswBluetoothClient
+import com.shilapi.xcertplay.transport.KswBluetoothConfig
+import com.shilapi.xcertplay.transport.KswBluetoothDevice
+import com.shilapi.xcertplay.transport.KswBluetoothProbeResult
+import com.shilapi.xcertplay.transport.WirelessBluetoothMode
 import com.shilapi.xcertplay.update.BackgroundUpdateScheduler
 import com.shilapi.xcertplay.update.NoNewerReleaseException
 import com.shilapi.xcertplay.update.UpdateApkExport
@@ -568,6 +573,14 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     override fun onStart() {
         super.onStart()
         iphoneQuestionAnswered = false
+        if (AirPlayPersistence.loadWirelessBluetoothMode(this) == WirelessBluetoothMode.ANDROID_SYSTEM) {
+            Thread({
+                zbtDetectedAtStart = runCatching { KswBluetoothClient.probeZlinkZbt() != null }.getOrDefault(false)
+            }, "diplay-zbt-preprobe").apply {
+                isDaemon = true
+                start()
+            }
+        }
         // Results from the image picker and crop screens arrive before onResume.
         enforceInterfaceSize()
         CenterMapOverlay.onDiPlayScreenShown()
@@ -1976,6 +1989,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 }
                 card.addView(label(getString(R.string.settings_mfi_target_description), 14, MUTED))
             }
+            card.addView(space(12))
+            wirelessBluetoothModeControls(card)
         }
         filteredSection(content, SettingsSection.DIAGNOSTICS,
             getString(R.string.diagnostics), R.drawable.ic_dp_diagnostics) { card ->
@@ -4166,6 +4181,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         section(content, getString(R.string.s_1_choose_your_connection)) { card -> wirelessLinkControls(card) }
         section(content, getString(R.string.s_2_pair_your_iphone)) { card ->
             card.addView(label(getString(R.string.keep_bluetooth_and_wi_fi_on_your_iphone_pair_with_the_car), 16, MUTED))
+            wirelessBluetoothModeControls(card)
             card.addView(button(chooseIphoneTitle(), false) { choosePhone() }, matchButton(12, 60))
             card.addView(button(getString(R.string.review_app_permissions), false) {
                 openSystem(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
@@ -6811,7 +6827,10 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             return
         }
         if (wireless && carHotspotOff()) { carHotspotOffDialog(); return }
-        if (wireless && !iphoneQuestionAnswered && DiPlayPreferences.askWhichIphone(this) && !carPlayAlreadyOpen()) {
+        val wirelessBtMode = AirPlayPersistence.loadWirelessBluetoothMode(this)
+        if (wireless && wirelessBtMode == WirelessBluetoothMode.ANDROID_SYSTEM &&
+            !iphoneQuestionAnswered && DiPlayPreferences.askWhichIphone(this) && !carPlayAlreadyOpen()
+        ) {
             // Runs before the single-iPhone chooser below, so a driver is asked at most once. A question
             // already on screen closes first: an iPhone may have joined Bluetooth since it appeared.
             closeStartupPhonePicker()
@@ -6828,7 +6847,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 }
             }
         }
-        if (wireless && DiPlayPreferences.phoneAddress(this) == null) {
+        if (wireless && wirelessBtMode.requiresPairedPhoneSelection && DiPlayPreferences.phoneAddress(this) == null) {
             pendingWireless = true; choosePhone(); return
         }
         val preferences = getSharedPreferences("diplay", MODE_PRIVATE)
@@ -6857,11 +6876,24 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         return dialog
     }
     private fun choosePhone() {
+        val btMode = AirPlayPersistence.loadWirelessBluetoothMode(this)
+        if (btMode == WirelessBluetoothMode.WIFI_ONLY_NO_BLUETOOTH) {
+            pendingWireless = false
+            appDialogBuilder().setTitle(getString(R.string.settings_wireless_bt_mode_wifi_only))
+                .setMessage(getString(R.string.settings_wireless_bt_wifi_only_no_phone_needed))
+                .setPositiveButton(getString(R.string.got_it), null).show()
+            return
+        }
+        if (btMode != WirelessBluetoothMode.ANDROID_SYSTEM) {
+            chooseKswOrCompatPhone(btMode)
+            return
+        }
         if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
             bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT); return
         }
         val adapter = getSystemService(BluetoothManager::class.java)?.adapter ?: BluetoothAdapter.getDefaultAdapter()
         if (adapter == null) {
+            if (tryAutoSwitchToZbt()) return
             // Android here has no Bluetooth for apps at all, so there is no switch to send the driver to.
             pendingWireless = false
             appDialogBuilder().setTitle(getString(R.string.wireless_carplay_2))
@@ -6869,6 +6901,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 .setPositiveButton(getString(R.string.got_it), null).showHomeDialog(); return
         }
         if (!adapter.isEnabled) {
+            if (tryAutoSwitchToZbt()) return
             // Back from Bluetooth settings and still off: on some head units the switch will not stay on.
             val message = getString(R.string.enable_the_car_s_bluetooth_and_pair_your_iphone_first) +
                 if (bluetoothSettingsVisited) "\n\n" + getString(R.string.bluetooth_will_not_stay_on_hint) else ""
@@ -6882,6 +6915,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }
         val devices = runCatching { adapter.bondedDevices.sortedBy { it.name ?: "" } }.getOrDefault(emptyList())
         if (devices.isEmpty()) {
+            if (tryAutoSwitchToZbt()) return
             appDialogBuilder().setTitle(getString(R.string.pair_your_iphone))
                 .setMessage(getString(R.string.on_your_iphone_open_settings_bluetooth_and_pair_with_the_c))
                 .setPositiveButton(getString(R.string.open_bluetooth)) { _, _ -> openBluetoothSettings() }
@@ -6899,6 +6933,308 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 if (start) connect(true)
             }.setNeutralButton(getString(R.string.pair_another)) { _, _ -> openBluetoothSettings() }
             .setNegativeButton(getString(R.string.cancel)) { _, _ -> pendingWireless = false }.showHomeDialog()
+    }
+
+    @Volatile private var zbtDetectedAtStart = false
+
+    private fun tryAutoSwitchToZbt(): Boolean {
+        if (!zbtDetectedAtStart) return false
+        AirPlayPersistence.saveWirelessBluetoothMode(this, WirelessBluetoothMode.KSW_AUTO)
+        render()
+        chooseKswOrCompatPhone(WirelessBluetoothMode.KSW_AUTO)
+        return true
+    }
+
+    private fun wirelessBluetoothModeLabel(mode: WirelessBluetoothMode): String = getString(
+        when (mode) {
+            WirelessBluetoothMode.ANDROID_SYSTEM -> R.string.settings_wireless_bt_mode_android
+            WirelessBluetoothMode.KSW_AUTO -> R.string.settings_wireless_bt_mode_ksw_auto
+            WirelessBluetoothMode.KSW_GOCSDK_SOCKET -> R.string.settings_wireless_bt_mode_ksw_socket
+            WirelessBluetoothMode.KSW_GOCSDK_SERIAL -> R.string.settings_wireless_bt_mode_ksw_serial
+            WirelessBluetoothMode.ANDROID_COMPAT_RFCOMM -> R.string.settings_wireless_bt_mode_android_compat
+            WirelessBluetoothMode.WIFI_ONLY_NO_BLUETOOTH -> R.string.settings_wireless_bt_mode_wifi_only
+        },
+    )
+
+    private fun wirelessBluetoothModeControls(card: LinearLayout) {
+        val modes = WirelessBluetoothMode.entries
+        val current = AirPlayPersistence.loadWirelessBluetoothMode(this)
+        choice(
+            parent = card,
+            title = getString(R.string.settings_wireless_bt_mode),
+            options = modes.map(::wirelessBluetoothModeLabel),
+            current = modes.indexOf(current),
+            reconnects = false,
+        ) { index ->
+            val selected = modes[index]
+            AirPlayPersistence.saveWirelessBluetoothMode(this, selected)
+            if (AirPlayPersistence.loadWirelessEnabled(this)) markReconnectNeeded()
+            render()
+        }
+        card.addView(label(getString(R.string.settings_wireless_bt_mode_description), 14, MUTED))
+        if (current.usesKswGocsdk) {
+            val savedPath = AirPlayPersistence.loadKswBluetoothSerialPath(this)
+            val pathValue = savedPath.ifBlank { getString(R.string.settings_wireless_bt_path_auto) }
+            card.addView(
+                button("${getString(R.string.settings_wireless_bt_path)}$VALUE_SEPARATOR$pathValue", false) {
+                    askKswBluetoothSerialPath()
+                },
+                settingsButtonLayout(),
+            )
+        }
+        if (current.usesAdbBackend) {
+            card.addView(
+                button(getString(R.string.settings_wireless_bt_probe), false) { probeKswBluetooth() },
+                settingsButtonLayout(),
+            )
+        }
+    }
+
+    private fun askKswBluetoothSerialPath() {
+        val current = AirPlayPersistence.loadKswBluetoothSerialPath(this)
+        val input = EditText(this).apply {
+            setText(current)
+            hint = "/dev/zj_bt_serial"
+            setSingleLine(true)
+        }
+        val box = column().apply {
+            setPadding(dp(24), dp(12), dp(24), dp(8))
+            addView(label(getString(R.string.settings_wireless_bt_path_hint), 14, MUTED))
+            addView(input, LinearLayout.LayoutParams(-1, -2))
+        }
+        appDialogBuilder()
+            .setTitle(getString(R.string.settings_wireless_bt_path))
+            .setView(box)
+            .setPositiveButton(getString(R.string.save)) { _, _ ->
+                AirPlayPersistence.saveKswBluetoothSerialPath(this, input.text.toString())
+                if (AirPlayPersistence.loadWirelessEnabled(this)) markReconnectNeeded()
+                render()
+            }
+            .setNeutralButton(getString(R.string.settings_wireless_bt_path_auto)) { _, _ ->
+                AirPlayPersistence.saveKswBluetoothSerialPath(this, "")
+                if (AirPlayPersistence.loadWirelessEnabled(this)) markReconnectNeeded()
+                render()
+            }
+            .setNegativeButton(getString(R.string.cancel), null)
+            .show()
+    }
+
+    private fun probeKswBluetooth() {
+        val progress = appDialogBuilder()
+            .setTitle(getString(R.string.settings_wireless_bt_probe))
+            .setMessage(getString(R.string.adb_checking_may_ask))
+            .setCancelable(false)
+            .show()
+        val app = applicationContext
+        val customPath = AirPlayPersistence.loadKswBluetoothSerialPath(this).trim().takeIf { it.isNotEmpty() }
+        Thread({
+            val result = runCatching {
+                KswBluetoothClient.probe(app, customPath = customPath, mayAsk = true, log = { Log.i("DiPlay-KswBt", it) })
+            }.getOrElse {
+                KswBluetoothProbeResult(adbAccess = LocalAdb.Access.UNREACHABLE, detail = it.message)
+            }
+            runOnUiThread {
+                runCatching { progress.dismiss() }
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                showKswProbeResultDialog(result)
+            }
+        }, "diplay-ksw-bt-probe").start()
+    }
+
+    private fun showKswProbeResultDialog(result: KswBluetoothProbeResult) {
+        val recommended = result.recommendedMode()
+        val uidText = when (result.uid) {
+            0 -> "0 (root)"
+            null -> "?"
+            else -> result.uid.toString()
+        }
+        val summary = buildString {
+            append("ADB: ").append(result.adbAccess.name).append('\n')
+            if (result.zlinkZbtPortOpen) {
+                val zbtState = when (result.zlinkZbtRfcommReady) {
+                    true -> "ready (phone linked)"
+                    false -> "open (waiting for iPhone BT)"
+                    null -> "open"
+                }
+                append("ZLink6 ZBT (TCP ").append(KswBluetoothConfig.ZLINK_ZBT_PORT).append("): ")
+                    .append(zbtState).append('\n')
+                if (result.zlinkZbtBusy) {
+                    append("Warning: ZLink is holding port ").append(KswBluetoothConfig.ZLINK_ZBT_PORT)
+                        .append(" (busy). Close or disable ZLink before connecting.\n")
+                }
+            }
+            if (result.adbAccess == LocalAdb.Access.READY) {
+                append("UID: ").append(uidText).append('\n')
+                append("gocsdk: ").append(if (result.gocsdkRunning) "running" else "not found").append('\n')
+                append("spp_connect_by_uuid: ").append(
+                    when (result.sppByUuidSupported) {
+                        true -> "yes"
+                        false -> "no"
+                        null -> "unknown"
+                    },
+                ).append('\n')
+                append("Sockets: ").append(result.dataSockets.ifEmpty { listOf("none") }.joinToString(", ")).append('\n')
+                append("Serial: ").append(result.serialNodes.ifEmpty { listOf("none") }.joinToString(", ")).append('\n')
+                if (result.otherBtSockets.isNotEmpty()) {
+                    append("Other sockets: ").append(result.otherBtSockets.joinToString(", ")).append('\n')
+                }
+                result.gocsdkBinaryPath?.let {
+                    val sizeKb = result.gocsdkBinaryBytes?.let { b -> " (${b / 1024} KB)" }.orEmpty()
+                    append("Binary: ").append(it).append(sizeKb).append('\n')
+                }
+                if (result.btProcesses.isNotEmpty()) {
+                    append("Processes: ").append(result.btProcesses.joinToString(", ")).append('\n')
+                }
+                if (result.gocsdkLibs.isNotEmpty()) {
+                    append("Libs: ").append(result.gocsdkLibs.joinToString(", ")).append('\n')
+                }
+                if (result.atCommands.isNotEmpty()) {
+                    append("AT# commands: ").append(result.atCommands.joinToString(", ")).append('\n')
+                }
+                if (result.protocolTokens.isNotEmpty()) {
+                    append("Symbols: ").append(result.protocolTokens.take(16).joinToString(", ")).append('\n')
+                }
+                append("Local MAC: ").append(result.localMac ?: "unknown").append('\n')
+                append("Devices: ").append(
+                    if (result.devices.isEmpty()) "none"
+                    else result.devices.joinToString("; ") { d ->
+                        val name = d.name?.let { "$it " }.orEmpty()
+                        "$name(${d.address})"
+                    },
+                ).append('\n')
+                append("Android BT: ").append(
+                    when (result.androidBtEnabled) {
+                        true -> "on"
+                        false -> "off"
+                        null -> "unknown"
+                    },
+                ).append('\n')
+            }
+            result.detail?.let { append("Detail: ").append(it).append('\n') }
+            append("\nRecommended: ").append(wirelessBluetoothModeLabel(recommended))
+        }
+        val builder = appDialogBuilder()
+            .setTitle(getString(R.string.settings_wireless_bt_probe))
+            .setMessage(summary)
+            .setPositiveButton(getString(R.string.settings_wireless_bt_apply_recommended)) { _, _ ->
+                AirPlayPersistence.saveWirelessBluetoothMode(this, recommended)
+                KswBluetoothConfig.selectTargetDevice(result.devices, null)?.let { chosen ->
+                    DiPlayPreferences.savePhone(this, chosen.address, chosen.name ?: "iPhone")
+                }
+                if (AirPlayPersistence.loadWirelessEnabled(this)) markReconnectNeeded()
+                render()
+            }
+            .setNegativeButton(getString(R.string.got_it), null)
+        if (result.adbAccess == LocalAdb.Access.READY && result.androidBtEnabled == false) {
+            builder.setNeutralButton(getString(R.string.settings_wireless_bt_enable_android)) { _, _ ->
+                Thread({
+                    val ok = KswBluetoothClient.enableAndroidBluetooth(applicationContext) { Log.i("DiPlay-KswBt", it) }
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            toast(if (ok) getString(R.string.settings_wireless_bt_android_enabled) else getString(R.string.adb_not_approved))
+                        }
+                    }
+                }, "diplay-ksw-bt-enable").start()
+            }
+        }
+        builder.show()
+    }
+
+    private fun chooseKswOrCompatPhone(btMode: WirelessBluetoothMode) {
+        val progress = appDialogBuilder()
+            .setTitle(getString(R.string.choose_your_iphone))
+            .setMessage(getString(R.string.adb_checking_may_ask))
+            .setCancelable(false)
+            .show()
+        val app = applicationContext
+        val customPath = AirPlayPersistence.loadKswBluetoothSerialPath(this).trim().takeIf { it.isNotEmpty() }
+        Thread({
+            val probe = runCatching {
+                KswBluetoothClient.probe(app, customPath = customPath, mayAsk = true, log = { Log.i("DiPlay-KswBt", it) })
+            }.getOrNull()
+            val merged = LinkedHashMap<String, KswBluetoothDevice>()
+            probe?.devices?.forEach { merged[it.address] = it }
+            val hasAndroidPerm = Build.VERSION.SDK_INT < 31 ||
+                checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+            if (hasAndroidPerm) {
+                val adapter = runCatching {
+                    getSystemService(BluetoothManager::class.java)?.adapter ?: BluetoothAdapter.getDefaultAdapter()
+                }.getOrNull()
+                if (adapter != null && adapter.isEnabled) {
+                    runCatching { adapter.bondedDevices.orEmpty() }.getOrDefault(emptyList()).forEach { d ->
+                        val addr = KswBluetoothConfig.normalizeColonMac(d.address) ?: return@forEach
+                        merged.putIfAbsent(addr, KswBluetoothDevice(addr, d.name, "android"))
+                    }
+                }
+            }
+            val list = merged.values.toList()
+            runOnUiThread {
+                runCatching { progress.dismiss() }
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (list.isEmpty()) {
+                    askManualBluetoothMac(btMode)
+                    return@runOnUiThread
+                }
+                val labels = list.map { d ->
+                    val name = d.name?.takeIf { it.isNotBlank() } ?: "iPhone"
+                    "$name · ${d.address} (${d.source})"
+                }.toTypedArray()
+                appDialogBuilder()
+                    .setTitle(getString(R.string.choose_your_iphone))
+                    .setItems(labels) { _, index ->
+                        val chosen = list[index]
+                        DiPlayPreferences.savePhone(this, chosen.address, chosen.name ?: "iPhone")
+                        iphoneQuestionAnswered = true
+                        StartupPhonePicker.coveredAutomaticQuestion = false
+                        val start = pendingWireless; pendingWireless = false
+                        render()
+                        if (start) connect(true)
+                    }
+                    .setNeutralButton(getString(R.string.settings_wireless_bt_enter_mac)) { _, _ ->
+                        askManualBluetoothMac(btMode)
+                    }
+                    .setNegativeButton(getString(R.string.cancel)) { _, _ -> pendingWireless = false }
+                    .show()
+            }
+        }, "diplay-ksw-choose-phone").start()
+    }
+
+    private fun askManualBluetoothMac(btMode: WirelessBluetoothMode) {
+        val input = EditText(this).apply {
+            setText(DiPlayPreferences.phoneAddress(this@DiPlayActivity).orEmpty())
+            hint = "AA:BB:CC:DD:EE:FF"
+            setSingleLine(true)
+        }
+        val box = column().apply {
+            setPadding(dp(24), dp(12), dp(24), dp(8))
+            addView(label(getString(R.string.settings_wireless_bt_enter_mac_hint), 14, MUTED))
+            addView(input, LinearLayout.LayoutParams(-1, -2))
+        }
+        val builder = appDialogBuilder()
+            .setTitle(getString(R.string.settings_wireless_bt_enter_mac))
+            .setView(box)
+            .setPositiveButton(getString(R.string.save)) { _, _ ->
+                val normalized = KswBluetoothConfig.normalizeColonMac(input.text.toString())
+                if (normalized == null) {
+                    toast(getString(R.string.settings_wireless_bt_invalid_mac))
+                    pendingWireless = false
+                    return@setPositiveButton
+                }
+                DiPlayPreferences.savePhone(this, normalized, "iPhone")
+                iphoneQuestionAnswered = true
+                StartupPhonePicker.coveredAutomaticQuestion = false
+                val start = pendingWireless; pendingWireless = false
+                render()
+                if (start) connect(true)
+            }
+            .setNegativeButton(getString(R.string.cancel)) { _, _ -> pendingWireless = false }
+        if (btMode == WirelessBluetoothMode.ANDROID_COMPAT_RFCOMM) {
+            builder.setNeutralButton(getString(R.string.open_bluetooth)) { _, _ ->
+                pendingWireless = false
+                openBluetoothSettings()
+            }
+        }
+        builder.show()
     }
 
     /** The car's paired devices as it reports them now; empty without Bluetooth or its permission. */

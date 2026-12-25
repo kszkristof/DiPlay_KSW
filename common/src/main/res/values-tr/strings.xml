@@ -1137,4 +1137,23 @@
     <string name="settings_cluster_song_worker_hint">Her güncellemede yeni bir yazıcı başlatmak yerine ADB üzerinden tek bir yazıcıyı çalışır tutar ve müzik kaynağı kimliğini aracın kendi yazılımından alır. Müzik kartı güncellenmiyorsa deneyin; zaten çalışıyorsa kapalı bırakın. Hemen uygulanır.</string>
     <string name="settings_ambient_short_beats">Kısa vuruşları koru</string>
     <string name="settings_ambient_short_beats_description">İki lamba güncellemesi arasına düşen bir vuruş da lambalara ulaşır. Lambalar daha sık yanıp sönebilir. Değişiklikler kaydedildikten sonra geçerli olur.</string>
+    <string name="settings_wireless_bt_mode">Kablosuz Bluetooth</string>
+    <string name="settings_wireless_bt_mode_android">Android</string>
+    <string name="settings_wireless_bt_mode_ksw_auto">Ünite Otomatik (GOCSDK / ZBT)</string>
+    <string name="settings_wireless_bt_mode_ksw_socket">Ünite GOCSDK soketi (ADB)</string>
+    <string name="settings_wireless_bt_mode_ksw_serial">Ünite GOCSDK seri (ADB)</string>
+    <string name="settings_wireless_bt_mode_android_compat">Android uyumlu (ADB)</string>
+    <string name="settings_wireless_bt_mode_wifi_only">Yalnızca Wi-Fi (BT yok)</string>
+    <string name="settings_wireless_bt_mode_description">Kablosuz CarPlay’in Bluetooth üzerinden nasıl bağlanacağını seçin. Bluetooth’u Android dışında çalışan multimedya ünitelerinde (G5_JT, NWD, KSW veya Topway gibi) Ünite (GOCSDK / ZBT) veya yalnızca Wi-Fi seçeneğini kullanın. Sonraki bağlantıda uygulanır.</string>
+    <string name="settings_wireless_bt_path">Ünite BT yolu</string>
+    <string name="settings_wireless_bt_path_auto">Otomatik</string>
+    <string name="settings_wireless_bt_path_hint">İsteğe bağlı soket veya seri aygıt yolu (ör. /dev/zj_bt_serial, /dev/rf_serial, /dev/goc_serial veya /dev/socket/goc_spp). Otomatik algılama için boş bırakın.</string>
+    <string name="settings_wireless_bt_probe">Ünite Bluetooth’u kontrol et</string>
+    <string name="settings_wireless_bt_apply_recommended">Önerileni kullan</string>
+    <string name="settings_wireless_bt_enable_android">Android BT’yi aç</string>
+    <string name="settings_wireless_bt_android_enabled">Android Bluetooth açıldı.</string>
+    <string name="settings_wireless_bt_enter_mac">Bluetooth MAC girin</string>
+    <string name="settings_wireless_bt_enter_mac_hint">iPhone’unuzun Bluetooth adresini girin (Ayarlar → Genel → Hakkında → Bluetooth), ör. AA:BB:CC:DD:EE:FF.</string>
+    <string name="settings_wireless_bt_invalid_mac">Geçerli 12 haneli hex Bluetooth MAC adresi girin.</string>
+    <string name="settings_wireless_bt_wifi_only_no_phone_needed">Yalnızca Wi-Fi modu Bluetooth’u atlar. iPhone’dan araç erişim noktasına (veya aynı Wi-Fi ağına) bağlanıp telefonu bağla düğmesine dokunun.</string>
 </resources>
